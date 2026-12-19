@@ -13,9 +13,9 @@ export const DEFAULTS: ChaseSettings = {
   remind_after: 3,
   chase_after: 10,
   reminder_subject: "Payment reminder: invoice for {month}",
-  reminder_body: "Hi {name},\n\nA quick reminder that our invoice for {month} ({amount}) was due on {due} and we have not seen the payment yet. If it is already on its way, please ignore this.\n\nThanks,\n{sender}\nour company",
+  reminder_body: "Hi {name},\n\nA quick reminder that our invoice for {month} ({amount}) was due on {due} and we have not seen the payment yet. If it is already on its way, please ignore this.\n\nThanks,\n{sender}",
   chase_subject: "Overdue: invoice for {month}",
-  chase_body: "Hi {name},\n\nWe are following up on our invoice for {month} ({amount}), which was due on {due} and is now {days} days overdue. Could you let us know when we can expect payment, or reply if there is a problem we can help with?\n\nThanks,\n{sender}\nour company",
+  chase_body: "Hi {name},\n\nWe are following up on our invoice for {month} ({amount}), which was due on {due} and is now {days} days overdue. Could you let us know when we can expect payment, or reply if there is a problem we can help with?\n\nThanks,\n{sender}",
 };
 
 export async function settings(store: Store): Promise<ChaseSettings> {
