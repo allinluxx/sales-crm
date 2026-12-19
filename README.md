@@ -1,6 +1,6 @@
-# Simple CRM
+# Sales CRM
 
-A small CRM for a two-person team: a board of deals, leads, client records, invoices and late-payment chasing, revenue targets, and calendar meetings.
+A CRM for a sales team: a board of deals, leads, client records, invoices and late-payment chasing, revenue targets, and calendar meetings.
 
 Runs on made-up practice data with no setup. Nothing is sent anywhere in practice mode.
 

@@ -1,4 +1,4 @@
--- Simple CRM. Run once in the SQL editor of its own Supabase project (never the our company app's project).
+-- Sales CRM. Run once in the SQL editor of its own Supabase project (use a project of its own).
 -- Then add yourselves (Authentication > Users > Add user), and:
 --   insert into public.team (id, name, role)
 --   select id, 'Alex', 'owner' from auth.users where email = 'YOUR EMAIL';
