@@ -1,0 +1,194 @@
+@import "tailwindcss";
+
+/* dark: follows the switch in the header, not the computer's setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Brand palette (migrated from the retired v3 tailwind.config.ts) */
+  --color-brand: #0071E3;
+  --color-brand-50: #F2F7FD;
+  --color-brand-100: #EEF4FB;
+  --color-brand-200: #D9EBF8;
+  --color-brand-300: #A8D1F0;
+  --color-brand-400: #74B5E8;
+  --color-brand-500: #0071E3;
+  --color-brand-600: #0071E3;
+  --color-brand-700: #0062C4;
+  --color-brand-800: #0066CC;
+  --color-brand-900: #00509E;
+
+  /* Semantic tokens — each maps to the exact hex it replaced in markup.
+     brand-dark = brand-700, brand-light = brand-100; kept as aliases so
+     markup reads semantically. */
+  --color-ink: #1D1D1F; /* primary text */
+  --color-muted: #5B5B60; /* secondary text, 5.7:1 on white (was 2.8:1) */
+  --color-faint: #636368; /* tertiary/placeholder text, 5.3:1 on white and 4.7:1 on the page background */
+  --color-line: #DEDEE3; /* borders/dividers, visible against white cards */
+  --color-surface: #F2F2F7; /* page background: soft blue-grey so white cards stand out */
+  --color-column: #E8E8ED; /* pipeline columns */
+  --color-brand-dark: #0062C4; /* active/emphasis blue */
+  --color-brand-light: #EEF4FB; /* tinted blue background */
+  --color-brand-hover: #0077ED; /* button hover blue */
+  --color-ink-hover: #000000; /* darkened ink, used on dark-button hover states */
+
+  /* Animations — values match the previously hand-written .animate-* classes */
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-page-fade-in: page-fade-in 0.25s ease-out;
+  --animate-slide-in-right: slide-in-right 0.3s ease-out;
+  --animate-pulse-ring: pulse-ring 2s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.5s infinite linear;
+  /* backwards fill: no transform is left behind, so fixed dialogs inside a card still cover the screen */
+  --animate-card-in: card-in 0.2s ease-out backwards;
+
+  @keyframes card-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes page-fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes slide-in-right {
+    from { transform: translateX(100%); }
+    to { transform: translateX(0); }
+  }
+  @keyframes pulse-ring {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.4); opacity: 0.4; }
+  }
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+}
+
+:root {
+  --background: #F2F2F7;
+  --foreground: #1D1D1F;
+  --sidebar-bg: #FFFFFF;
+  --content-bg: #F2F2F7;
+  --border: #DEDEE3;
+  --accent: #0071E3;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #CBD5E1 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D1D9E6;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #A8B4C8;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-manrope), var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+main {
+  animation: var(--animate-fade-in);
+}
+
+button, a[role=button], [role="button"] {
+  transition: all 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A press darkens the button. Never shrink or move it: the edge slides from under the pointer and the click is lost. */
+button:active:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+/* Borders of things you type into need 3:1 against white. */
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  --color-line: #848da0;
+}
+
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.25);
+  border-color: #0071E3;
+}
+
+h1, h2, h3 { letter-spacing: -0.02em; }
+.text-display { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
+
+@keyframes spring-in {
+  0% { opacity: 0; transform: translateY(8px) scale(0.99); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.spring-in { animation: spring-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+
+@layer components {
+  .card { @apply rounded-xl border border-line bg-white p-4; }
+  .field { @apply rounded-lg border border-line bg-white px-3 py-2 text-sm max-sm:min-h-11 max-sm:text-base; }
+  .heading { @apply text-xs font-medium uppercase tracking-wider text-muted; }
+  .grid-table { @apply w-full overflow-hidden rounded-xl border border-line bg-white text-sm; }
+  .grid-table th { @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted; }
+  .grid-table td { @apply border-t border-line px-4 py-3; }
+}
+
+/* The company page inside the board's side panel. */
+.in-panel [data-chrome] { display: none; }
+
+/* Dark look, after Apple's: true black, grey cards raised off it, hairline separators. */
+.dark {
+  color-scheme: dark;
+  --color-ink: #F5F5F7;
+  --color-muted: #A1A1A8;
+  --color-faint: #98989F;
+  --color-line: #38383A;
+  --color-surface: #000000;
+  --color-column: #111113;
+  --color-brand-50: #2C2C2E;
+  --color-brand-light: #10263F;
+  --color-brand-800: #409CFF;
+  --color-brand-900: #8CC2FF;
+  --background: #000000;
+  --foreground: #F5F5F7;
+}
+.dark :is(.bg-white, .card, .grid-table) { background-color: #1C1C1E; }
+.dark .field { background-color: #2C2C2E; }
+.dark .bg-ink { background-color: #3A3A3C; }
+.dark .bg-white\/95 { background-color: rgb(28 28 30 / 0.95); }
+/* Warning words that sit straight on the page, not on their own tinted box. */
+.dark .text-red-700:not([class*="bg-"]) { color: #FF6961; }
+.dark .text-amber-800:not([class*="bg-"]) { color: #FFB340; }
+.dark :is(input, select, textarea) { --color-line: #545458; }
+
+/* The board's view slides in from the side of the tab you pressed. */
+@keyframes slide-from-right { from { opacity: 0; transform: translateX(2.5rem); } to { opacity: 1; transform: none; } }
+@keyframes slide-from-left { from { opacity: 0; transform: translateX(-2.5rem); } to { opacity: 1; transform: none; } }
+.slide-from-right { animation: slide-from-right 0.3s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+.slide-from-left { animation: slide-from-left 0.3s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .slide-from-right, .slide-from-left { animation: none; } }
