@@ -1,5 +1,6 @@
 // Recurring revenue, worked out from client records: the monthly fee and the date each client started.
 import { WON, type Company, type Deal, type Target } from "@/lib/types";
+import { day, money } from "@/lib/utils";
 
 /** A client whose deal has since been marked lost has left, and is not counted. */
 export function payingClients(companies: Company[], deals: Deal[]) {
@@ -38,4 +39,13 @@ export function progress(target: Target, now: ReturnType<typeof revenue>, today:
     clientsNeeded: perClient ? Math.ceil(left / perClient) : null,
     late: left > 0 && target.due < today,
   };
+}
+
+/** What the monthly figure is set against: the nearest MRR target not yet met, else last month, else a nudge. */
+export function monthlyNote(now: ReturnType<typeof revenue>, targets: Target[], today: string) {
+  const goal = targets.filter((t) => !t.removed && t.metric === "mrr" && Number(t.amount) > now.mrr).sort((a, b) => a.due.localeCompare(b.due))[0];
+  if (goal) return `${money(now.mrr)} of ${money(Number(goal.amount))} target by ${day(goal.due)}`;
+  const last = history(now.clients, today, 2)[0].mrr;
+  if (last > 0) return now.mrr === last ? `Same as last month, ${money(last)}` : `${now.mrr > last ? "Up" : "Down"} ${money(Math.abs(now.mrr - last))} on last month`;
+  return "No target set yet";
 }

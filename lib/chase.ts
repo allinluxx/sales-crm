@@ -68,7 +68,7 @@ export async function send(store: Store, sender: Member, { invoice, kind }: Step
     // Email may not be enough, so a phone call goes in the diary.
     const owner = (await store.list("deals")).find((d) => d.company_id === company.id)?.owner_id ?? sender.id;
     const due = new Date(Date.parse(today) + 2 * 86_400_000).toISOString().slice(0, 10);
-    await store.insert("tasks", { title: `Phone ${company.name} about the overdue invoice`, company_id: company.id, owner_id: owner, due, done: false });
+    await store.insert("tasks", { title: `Phone ${company.name} about the overdue invoice`, company_id: company.id, owner_id: owner, due, done: false, urgency: "high" });
   }
   return { to: contact.email, company: company.name };
 }

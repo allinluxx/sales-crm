@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { HealthPill } from "@/components/health-pill";
 import { monthsSince } from "@/components/client-record";
-import { PageTitle, Stat } from "@/components/page";
+import { addDecision } from "@/app/actions";
+import { Fold, PageTitle, Stat } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { health } from "@/lib/health";
 import { session } from "@/lib/store";
 import { WON, label } from "@/lib/types";
@@ -9,7 +11,7 @@ import { day, money, today } from "@/lib/utils";
 
 export default async function Clients() {
   const { store } = await session();
-  const [companies, deals, tasks, activities, invoices] = await Promise.all([store.list("companies"), store.list("deals"), store.list("tasks"), store.list("activities"), store.list("invoices")]);
+  const [companies, deals, tasks, activities, invoices, decisions, team] = await Promise.all([store.list("companies"), store.list("deals"), store.list("tasks"), store.list("activities"), store.list("invoices"), store.list("decisions"), store.list("team")]);
   const won = new Set(deals.filter((d) => WON.includes(d.stage)).map((d) => d.company_id));
   const rank = { red: 0, amber: 1, green: 2 };
   // Those needing attention come first.
@@ -47,6 +49,19 @@ export default async function Clients() {
           {clients.length === 0 && <tr><td colSpan={8} className="text-muted">No clients yet.</td></tr>}
         </tbody>
       </table></div>
+      <Fold title={`Decisions (${decisions.length})`}>
+        <ul className="divide-y divide-line text-sm">
+          {[...decisions].sort((a, b) => b.decided_on.localeCompare(a.decided_on)).map((d) => (
+            <li key={d.id} className="py-2">{d.text} <span className="text-[13px] text-muted">· {day(d.decided_on)} · {team.find((m) => m.id === d.user_id)?.name}</span></li>
+          ))}
+          {decisions.length === 0 && <li className="py-2 text-muted">Nothing recorded yet.</li>}
+        </ul>
+        <form action={addDecision} className="flex flex-wrap gap-2 text-sm">
+          <input name="text" required placeholder="One line, such as: one licence per company" aria-label="Decision" className="field min-w-56 flex-1" />
+          <input name="decided_on" type="date" defaultValue={today()} aria-label="Date" className="field" />
+          <Button variant="secondary">Record it</Button>
+        </form>
+      </Fold>
     </>
   );
 }

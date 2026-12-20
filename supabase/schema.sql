@@ -23,6 +23,7 @@ create table public.companies (
   blockers text not null default '',
   current_system text not null default '',
   contract_end date,
+  logins_link text not null default '', -- a link to the password manager, never a password
   do_not_contact boolean not null default false,
   company_number text unique,
   website text not null default '',
@@ -57,6 +58,9 @@ create table public.contacts (
   email text not null default '',
   phone text not null default '',
   cares text not null default '', -- what matters to this person
+  decides boolean not null default false,
+  signs boolean not null default false,
+  also_called text not null default '', -- other spellings, such as Alex, Alexa and Lex
   created_at timestamptz not null default now()
 );
 
@@ -81,6 +85,7 @@ create table public.activities (
   user_id uuid not null references public.team (id),
   kind text not null check (kind in ('email', 'reply', 'call', 'demo', 'meeting', 'note', 'decision', 'check_in', 'complaint', 'praise')),
   note text not null default '',
+  link text not null default '', -- for example the recording of a call
   external_id text unique, -- an email's Message-ID, so it is only listed once
   created_at timestamptz not null default now()
 );
@@ -92,6 +97,64 @@ create table public.tasks (
   title text not null,
   due date not null,
   done boolean not null default false,
+  urgency text not null default 'normal' check (urgency in ('urgent', 'high', 'normal', 'low')),
+  created_at timestamptz not null default now()
+);
+
+create table public.change_requests (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  title text not null check (title <> ''),
+  raised_by text not null default '',
+  from_meeting text not null default '',
+  status text not null default 'raised' check (status in ('raised', 'agreed', 'building', 'shipped', 'parked', 'declined')),
+  extra boolean not null default false, -- true when it is not in the agreement
+  link text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table public.agreements (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  version text not null default '1',
+  status text not null default 'drafted' check (status in ('drafted', 'sent', 'signed')),
+  licence_fee numeric not null default 0 check (licence_fee >= 0),
+  covers text not null default '',
+  extra_company_price numeric not null default 0 check (extra_company_price >= 0),
+  build_fee numeric not null default 0 check (build_fee >= 0),
+  monthly_fee numeric not null default 0 check (monthly_fee >= 0),
+  signatory text not null default '',
+  renewal date,
+  created_at timestamptz not null default now()
+);
+
+create table public.waiting (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  side text not null check (side in ('them', 'us')),
+  what text not null check (what <> ''),
+  chase_on date,
+  task_id uuid references public.tasks (id),
+  done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table public.support_items (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  title text not null check (title <> ''),
+  kind text not null default 'bug' check (kind in ('bug', 'request')),
+  sentry_link text not null default '',
+  scope text not null default 'fix' check (scope in ('fix', 'new_scope')),
+  done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table public.decisions (
+  id uuid primary key default gen_random_uuid(),
+  decided_on date not null default current_date,
+  text text not null check (text <> ''),
+  user_id uuid not null references public.team (id),
   created_at timestamptz not null default now()
 );
 
@@ -103,7 +166,7 @@ create function public.is_member() returns boolean
 do $$
 declare t text;
 begin
-  foreach t in array array['team', 'companies', 'contacts', 'deals', 'activities', 'tasks', 'lead_runs'] loop
+  foreach t in array array['team', 'companies', 'contacts', 'deals', 'activities', 'tasks', 'lead_runs', 'change_requests', 'agreements', 'waiting', 'support_items', 'decisions'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select on public.%I to authenticated', t);
@@ -115,6 +178,29 @@ begin
     end if;
   end loop;
 end $$;
+
+-- What the business spends. Only the owner can see or change any of it.
+create table public.costs (
+  id uuid primary key default gen_random_uuid(),
+  what text not null check (what <> ''),
+  amount numeric not null check (amount >= 0),
+  spent_on date not null,
+  monthly boolean not null default false,
+  kind text not null default 'running' check (kind in ('build', 'running')),
+  company_id uuid references public.companies (id),
+  removed boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table public.costs enable row level security;
+revoke all on public.costs from anon, authenticated;
+grant select, insert, update on public.costs to authenticated;
+create policy read_owner on public.costs for select to authenticated
+  using (exists (select 1 from public.team where id = auth.uid() and role = 'owner'));
+create policy add_owner on public.costs for insert to authenticated
+  with check (exists (select 1 from public.team where id = auth.uid() and role = 'owner'));
+create policy edit_owner on public.costs for update to authenticated
+  using (exists (select 1 from public.team where id = auth.uid() and role = 'owner'))
+  with check (exists (select 1 from public.team where id = auth.uid() and role = 'owner'));
 
 -- Revenue targets: the team can see them, only the owner can set them.
 create table public.targets (

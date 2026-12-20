@@ -15,7 +15,7 @@ const TABS: Item[] = [
   { href: "/companies", label: "Board", icon: ClipboardList },
   { href: "/leads", label: "Leads", icon: UserPlus, count: "unclaimed", also: ["/generate"] },
   { href: "/clients", label: "Clients", icon: Handshake },
-  { href: "/revenue", label: "Money", icon: PoundSterling, also: ["/invoices", "/performance"] },
+  { href: "/revenue", label: "Money", icon: PoundSterling, also: ["/invoices", "/performance", "/costs"] },
 ];
 
 const isActive = (path: string, { href, also = [] }: Item) =>

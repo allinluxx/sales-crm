@@ -1,5 +1,6 @@
 import { MoneyTabs } from "@/components/money-tabs";
 import { addTarget, removeTarget } from "@/app/actions";
+import { Ring } from "@/components/ring";
 import { Fold, PageTitle } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { history, progress, revenue } from "@/lib/revenue";
@@ -15,7 +16,10 @@ export default async function Revenue() {
   const [companies, deals, targets] = await Promise.all([store.list("companies"), store.list("deals"), store.list("targets")]);
   const now = revenue(companies, deals);
   const months = history(now.clients, today());
-  const most = Math.max(1, ...months.map((m) => m.mrr));
+  // The top of the chart is a round figure above the highest month: 1, 2, 2.5 or 5 times a power of ten.
+  const high = Math.max(1, ...months.map((m) => m.mrr));
+  const step = 10 ** Math.floor(Math.log10(high));
+  const top = ([1, 2, 2.5, 5, 10].map((k) => k * step).find((v) => v >= high) ?? high);
   const owner = me.role === "owner";
   const shown = targets.filter((t) => !t.removed).sort((a, b) => a.due.localeCompare(b.due));
   const amount = (metric: keyof typeof METRICS, n: number) => (metric === "clients" ? `${n} ${n === 1 ? "client" : "clients"}` : money(n));
@@ -39,28 +43,30 @@ export default async function Revenue() {
       {shown.map((t) => {
         const p = progress(t, now, today());
         return (
-          <section key={t.id} className="card space-y-2 text-sm">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <section key={t.id} className="card flex items-center gap-4 text-sm">
+            <Ring
+              percent={p.percent} late={p.late}
+              centre={p.left === 0 ? "Met" : p.late ? "Missed" : amount(t.metric, p.left)}
+              small={p.left === 0 || p.late ? `${p.percent}%` : "to go"}
+              label={`${amount(t.metric, Number(t.amount))} target: ${p.percent} percent reached${p.left > 0 ? `, ${amount(t.metric, p.left)} to go` : ", met"}`}
+            />
+            <div className="min-w-0 flex-1 space-y-2">
               <h3 className="text-base font-semibold">{amount(t.metric, Number(t.amount))} {t.metric !== "clients" && METRICS[t.metric]} by {day(t.due)}</h3>
-              <b className="tabular-nums">{p.percent}%</b>
-            </div>
-            <div role="progressbar" aria-label="Progress" aria-valuenow={p.percent} aria-valuemin={0} aria-valuemax={100} className="h-3 overflow-hidden rounded-full bg-slate-500/15">
-              <div className={cn("h-full rounded-full", p.late ? "bg-red-600" : "bg-brand")} style={{ width: `${p.percent}%` }} />
-            </div>
-            <p>
-              {p.left === 0 ? "Met." : p.late ? `Missed by ${amount(t.metric, p.left)}.` : (
-                <>
-                  {amount(t.metric, p.left)} to go. That is {amount(t.metric, p.perMonth)} more each month for {p.months} {p.months === 1 ? "month" : "months"}
-                  {t.metric !== "clients" && p.clientsNeeded !== null && `, or ${amount("clients", p.clientsNeeded)} more at your average fee`}.
-                </>
+              <p>
+                {p.left === 0 ? "Met." : p.late ? `Missed by ${amount(t.metric, p.left)}.` : (
+                  <>
+                    {amount(t.metric, p.left)} to go. That is {amount(t.metric, p.perMonth)} more each month for {p.months} {p.months === 1 ? "month" : "months"}
+                    {t.metric !== "clients" && p.clientsNeeded !== null && `, or ${amount("clients", p.clientsNeeded)} more at your average fee`}.
+                  </>
+                )}
+              </p>
+              {owner && (
+                <form action={removeTarget}>
+                  <input type="hidden" name="target" value={t.id} />
+                  <Button variant="quiet">Remove</Button>
+                </form>
               )}
-            </p>
-            {owner && (
-              <form action={removeTarget}>
-                <input type="hidden" name="target" value={t.id} />
-                <Button variant="quiet">Remove</Button>
-              </form>
-            )}
+            </div>
           </section>
         );
       })}
@@ -79,15 +85,32 @@ export default async function Revenue() {
 
       <h2 className="heading">MRR, last 12 months</h2>
       <section className="card space-y-3">
-        <ul className="flex h-40 items-end gap-0.5">
-          {months.map((m, i) => (
-            <li key={m.month} title={`${monthName(m.month, "long")}: ${money(m.mrr)}`} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-              {i === months.length - 1 && <span className="text-xs font-semibold tabular-nums">{money(m.mrr)}</span>}
-              <span className="w-full max-w-10 rounded-t bg-brand" style={{ height: `${(m.mrr / most) * 75}%` }} />
-              <span className="text-[11px] text-muted">{monthName(m.month)}</span>
-            </li>
-          ))}
-        </ul>
+        <p className="sr-only">{`MRR went from ${money(months[0].mrr)} in ${monthName(months[0].month, "long")} to ${money(months[months.length - 1].mrr)} in ${monthName(months[months.length - 1].month, "long")}. Each month can be reached with the tab key, and the same figures are in the table below.`}</p>
+        <div className="grid grid-cols-[auto_1fr] gap-x-2">
+          {/* Three light guide lines at round values: nothing, half, and the top. */}
+          <div aria-hidden className="relative h-36 w-14 text-right text-xs text-muted tabular-nums">
+            {[0, 50, 100].map((pct) => <span key={pct} className="absolute right-0 translate-y-1/2" style={{ bottom: `${pct}%` }}>{money(Math.round(top * (pct / 100)))}</span>)}
+          </div>
+          <div className="relative h-36">
+            {[0, 50, 100].map((pct) => <span key={pct} aria-hidden className="absolute inset-x-0 border-t border-line" style={{ bottom: `${pct}%` }} />)}
+            <ul className="absolute inset-0 flex items-end gap-0.5">
+              {months.map((m, i) => (
+                <li
+                  key={m.month} tabIndex={0} aria-label={`${monthName(m.month, "long")}: ${money(m.mrr)}`}
+                  className="group relative flex h-full flex-1 items-end justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <span className="w-full max-w-10 rounded-t bg-brand" style={{ height: `${(m.mrr / top) * 100}%` }} />
+                  <span className={cn("pointer-events-none absolute z-10 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-xs font-semibold tabular-nums text-white group-hover:opacity-100 group-focus-visible:opacity-100", i === months.length - 1 ? "opacity-100" : "opacity-0")} style={{ bottom: `calc(${(m.mrr / top) * 100}% + 4px)` }}>{money(m.mrr)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <span aria-hidden />
+          <ol aria-hidden className="flex gap-0.5 pt-1 text-xs text-muted">
+            {months.map((m) => <li key={m.month} className="flex-1 text-center">{monthName(m.month).slice(0, 3)}</li>)}
+          </ol>
+        </div>
+        {months.filter((m) => m.mrr > 0).length <= 1 && <p className="text-[13px] text-muted">Only the latest month has figures so far. Earlier months fill in as clients start.</p>}
         <p className="text-[13px] text-muted">Based on current clients and fees, so past fee changes and clients who left are not shown.</p>
         <Fold title="As a table">
           <table className="grid-table"><thead><tr><th>Month</th><th>MRR</th></tr></thead>

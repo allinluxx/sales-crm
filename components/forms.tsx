@@ -1,3 +1,4 @@
+import { LEVELS, URGENCY } from "@/lib/tasks";
 import { addTask, claim, moveDeal } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { STAGES, label, type Deal, type Member } from "@/lib/types";
@@ -34,6 +35,9 @@ export function TaskForm({ company, team, me }: { company?: string; team: Member
       <input type="hidden" name="company" value={company ?? ""} />
       <input name="title" required placeholder="What needs doing next?" aria-label="Task" className="field min-w-48 flex-1" />
       <input type="date" name="due" required defaultValue={today()} aria-label="Due" className="field" />
+      <select name="urgency" defaultValue="normal" aria-label="Urgency" className="field">
+        {LEVELS.map((l) => <option key={l} value={l}>{URGENCY[l]}</option>)}
+      </select>
       <select name="owner" defaultValue={me.id} aria-label="Who" className="field">
         {team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select>

@@ -53,10 +53,19 @@ async function main() {
   const rule = "insert into chase_settings (id, remind_after, chase_after, reminder_subject, reminder_body, chase_subject, chase_body) values ('main', 3, 10, 'a', 'b', 'c', 'd')";
   await db.exec(rule);
   await db.exec("update chase_settings set auto = true"); // the owner can change it
+  await db.exec("insert into costs (what, amount, spent_on) values ('Hosting', 40, '2026-12-01')"); // the owner can
   await db.exec(`reset role; insert into auth.users values ('00000000-0000-0000-0000-000000000003'); insert into team (id, name, role) values ('00000000-0000-0000-0000-000000000003', 'Second', 'member');`);
   await as("authenticated", "00000000-0000-0000-0000-000000000003");
   await assert.rejects(db.exec(aim), /row-level security/, "only the owner sets targets");
   assert.equal((await db.query("update chase_settings set auto = false returning id")).rows.length, 0, "a member cannot change the chasing rules");
+  assert.equal((await db.query("select id from costs")).rows.length, 0, "a member cannot see what the business spends");
+  await assert.rejects(db.exec("insert into costs (what, amount, spent_on) values ('Sneaky', 1, '2026-12-01')"), /row-level security/, "a member cannot add costs");
+  assert.equal((await db.query("update costs set removed = true returning id")).rows.length, 0, "a member cannot change costs");
+  await db.exec("insert into decisions (text, user_id) values ('One licence per company', '00000000-0000-0000-0000-000000000003')"); // the team shares these
+  await db.exec("insert into change_requests (company_id, title) select id, 'Booking restrictions' from companies limit 1");
+  await db.exec("insert into agreements (company_id, status) select id, 'signed' from companies limit 1");
+  await db.exec("insert into waiting (company_id, side, what) select id, 'them', 'The list' from companies limit 1");
+  await db.exec("insert into support_items (company_id, title) select id, 'A bug' from companies limit 1");
 
   const bill = "insert into invoices (company_id, month, amount, due) select id, '2026-12', 100, '2026-12-31' from companies order by name limit 1";
   await db.exec(bill);

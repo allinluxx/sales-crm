@@ -1,5 +1,8 @@
 // Email handling without Google: the message that would be sent, the stored sign-in and the filing rules.
 import { history, progress, revenue } from "../lib/revenue";
+import { monthlyNote } from "../lib/revenue";
+import { business, perClient } from "../lib/costs";
+import { byUrgency, onToday } from "../lib/tasks";
 import { fill, plan } from "../lib/chase";
 import { health } from "../lib/health";
 import { unbilled } from "../lib/invoices";
@@ -46,8 +49,8 @@ main().catch((e) => {
   process.exit(1);
 });
 
-const notes = "### Summary\n- not this\n### Next Steps\n- (Alex Hall) Send logins\n- (Sean) Send the template\n### Other\n- nor this";
-assert.deepEqual(actionsFromNotes(notes), [{ who: "Alex Hall", title: "Send logins" }, { who: "Sean", title: "Send the template" }]);
+const notes = "### Summary\n- not this\n### Next Steps\n- (Alex Hall) Send logins\n- (Jordan) Send the template\n### Other\n- nor this";
+assert.deepEqual(actionsFromNotes(notes), [{ who: "Alex Hall", title: "Send logins" }, { who: "Jordan", title: "Send the template" }]);
 assert.deepEqual(actionsFromNotes("Chat\n* Ring back"), [{ who: "", title: "Ring back" }]);
 assert.deepEqual(dealTimeline("2027-03-31").map((s) => s.by), ["2027-01-13", "2027-01-20", "2027-01-27", "2027-02-03", "2027-03-31"]);
 const flag = (stage: "replied" | "lead", nextDue: string | null, lastTouch: string | null) => dealFlag({ stage, nextDue, lastTouch }, "2026-12-18")?.text ?? null;
@@ -60,13 +63,14 @@ console.log("Call notes and deal timeline: all checks passed");
 const bell = notifications({
   me: "u1", today: "2026-12-18", tomorrow: "2026-12-19", companies: [], activities: [], deals: [], invoices: [],
   tasks: [
-    { id: "a", company_id: null, owner_id: "u1", title: "Mine, late", due: "2026-12-17", done: false, created_at: "" },
-    { id: "b", company_id: null, owner_id: "u2", title: "Theirs", due: "2026-12-18", done: false, created_at: "" },
-    { id: "c", company_id: null, owner_id: "u1", title: "Later", due: "2026-12-30", done: false, created_at: "" },
+    { id: "a", company_id: null, owner_id: "u1", title: "Mine, late", due: "2026-12-17", done: false, urgency: "normal", created_at: "" },
+    { id: "b", company_id: null, owner_id: "u2", title: "Theirs", due: "2026-12-18", done: false, urgency: "normal", created_at: "" },
+    { id: "c", company_id: null, owner_id: "u1", title: "Later", due: "2026-12-30", done: false, urgency: "normal", created_at: "" },
+    { id: "d", company_id: null, owner_id: "u1", title: "Urgent, far off", due: "2026-12-30", done: false, urgency: "urgent", created_at: "" },
   ],
   meetings: [{ id: "m", date: "2026-12-19", time: "10:00", title: "Demo", source: "google", emails: [], link: "" }],
 });
-assert.deepEqual(bell.map((n) => n.title), ["Demo", "Mine, late"], "the bell shows only what is soon and yours");
+assert.deepEqual(bell.map((n) => n.title), ["Demo", "Urgent, far off", "Mine, late"], "the bell shows what is soon or urgent, and only yours");
 console.log("Notifications: all checks passed");
 
 const paying = { client_since: "2026-11-10", monthly_fee: 500 };
@@ -102,3 +106,28 @@ assert.deepEqual(kinds([late({ reminded_on: "2026-12-05", chased_on: "2026-12-12
 assert.deepEqual(kinds([late({ paid_on: "2026-12-04" }), late({ removed: true })], "2026-12-20"), [], "paid and removed are left alone");
 assert.equal(fill("Hi {name}, {x}", { name: "Sam" }), "Hi Sam, {x}");
 console.log("Chasing: all checks passed");
+
+const job = (id: string, due: string, urgency: string, done = false) => ({ id, company_id: null, owner_id: "u1", title: id, due, done, urgency, created_at: "" }) as never;
+const order = [job("low-early", "2026-12-01", "low"), job("normal-late", "2026-12-30", "normal"), job("urgent-late", "2026-12-30", "urgent"), job("high-early", "2026-12-02", "high"), job("normal-early", "2026-12-02", "normal")];
+assert.deepEqual([...order].sort(byUrgency).map((t: { id: string }) => t.id), ["urgent-late", "high-early", "normal-early", "normal-late", "low-early"], "urgent first, then by date within a level");
+assert.equal(onToday(job("a", "2027-01-30", "urgent"), "2026-12-20"), true, "urgent tasks are always on today's list");
+assert.equal(onToday(job("a", "2027-01-30", "high"), "2026-12-20"), false, "other tasks wait for their date");
+assert.equal(onToday(job("a", "2026-12-19", "low"), "2026-12-20"), true, "overdue tasks are on the list");
+assert.equal(onToday(job("a", "2026-12-19", "urgent", true), "2026-12-20"), false, "done tasks are not");
+console.log("Task urgency: all checks passed");
+
+const firm = { id: "c9", name: "Firm", monthly_fee: 500, client_since: "2026-01-01" } as never;
+const spend = (over: object) => ({ id: "k", what: "x", amount: 100, spent_on: "2026-12-01", monthly: true, kind: "running", company_id: null, removed: false, created_at: "", ...over }) as never;
+const spends = [spend({}), spend({ company_id: "c9", amount: 25 }), spend({ company_id: "c9", monthly: false, kind: "build", amount: 600 }), spend({ amount: 999, removed: true })];
+const mine = perClient(firm, spends, [{ company_id: "c9", status: "signed", build_fee: 2500 }, { company_id: "c9", status: "drafted", build_fee: 9999 }] as never);
+assert.deepEqual(mine, { fee: 500, monthly: 25, margin: 475, buildFee: 2500, buildCost: 600 }, "a client's margin counts only its own monthly costs and signed build fees");
+const all = business([firm], [{ company_id: "c9", stage: "live" }] as never, spends);
+assert.deepEqual(all, { mrr: 500, monthly: 125, profit: 375, overhead: 100 }, "removed costs are left out, overhead is costs with no client");
+console.log("Costs: all checks passed");
+
+const mrrNow = { clients: [{ client_since: "2026-01-01", monthly_fee: 500 }, { client_since: "2026-12-10", monthly_fee: 500 }], mrr: 1000 } as never;
+const aim = (amount: number, due: string, removed = false) => ({ id: "t", metric: "mrr", amount, due, removed, created_at: "" }) as never;
+assert.equal(monthlyNote(mrrNow, [aim(3000, "2027-06-30"), aim(2000, "2027-03-31")], "2026-12-18"), "£1,000 of £2,000 target by 31 Mar 2027", "the nearest target not yet met");
+assert.equal(monthlyNote(mrrNow, [aim(500, "2027-03-31"), aim(9000, "2027-03-31", true)], "2026-12-18"), "Up £500 on last month", "met and removed targets are skipped, so it falls back to last month");
+assert.equal(monthlyNote({ clients: [], mrr: 0 } as never, [], "2026-12-18"), "No target set yet");
+console.log("Monthly note: all checks passed");

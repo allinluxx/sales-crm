@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { dealFlag, nextAndTouch } from "@/lib/client-journey";
-import { revenue } from "@/lib/revenue";
-import { WON, label, type Activity, type Company, type Deal, type Task } from "@/lib/types";
+import { monthlyNote, revenue } from "@/lib/revenue";
+import { WON, label, type Activity, type Company, type Deal, type Target, type Task } from "@/lib/types";
 import { cn, money, today } from "@/lib/utils";
 
 /** The stages where a deal is being worked, each with its own bar pattern. */
@@ -25,7 +25,7 @@ function Head({ title, href }: { title: string; href: string }) {
 }
 
 /** The state of the business at a glance, above the day's tasks. */
-export function Summary({ deals, companies, tasks, activities }: { deals: Deal[]; companies: Company[]; tasks: Task[]; activities: Activity[] }) {
+export function Summary({ deals, companies, tasks, activities, targets }: { deals: Deal[]; companies: Company[]; tasks: Task[]; activities: Activity[]; targets: Target[] }) {
   const { next, touched } = nextAndTouch(tasks, activities);
   const counts = BARS.map(([stage, fill]) => ({ stage, fill, n: deals.filter((d) => d.stage === stage).length }));
   const most = Math.max(1, ...counts.map((c) => c.n));
@@ -34,14 +34,15 @@ export function Summary({ deals, companies, tasks, activities }: { deals: Deal[]
     return flag ? [{ id: d.company_id, name: companies.find((c) => c.id === d.company_id)?.name, text: flag.text }] : [];
   });
   const worth = (list: Deal[]) => money(list.reduce((sum, d) => sum + Number(d.monthly_value), 0));
-  const { mrr, clients } = revenue(companies, deals);
+  const now = revenue(companies, deals);
+  const { mrr, clients } = now;
   const open = deals.filter((d) => d.stage !== "lost" && !WON.includes(d.stage));
 
   return (
     <div className="grid gap-4 max-md:order-last md:grid-cols-3">
       <section className={cn(TILE, "bg-[#8EC5FF] text-[#0b2447]")}>
         <Head title="Pipeline" href="/companies?view=cards" />
-        <ul className="mt-auto grid grid-cols-4 items-end gap-2">
+        <ul aria-label="Deals in play by stage" className="mt-auto grid grid-cols-4 items-end gap-2">
           {counts.map((c) => (
             <li key={c.stage} className="flex flex-col gap-1">
               <b className="text-3xl font-bold leading-none tabular-nums">{c.n}</b>
@@ -71,6 +72,7 @@ export function Summary({ deals, companies, tasks, activities }: { deals: Deal[]
         <Head title="Monthly" href="/revenue" />
         <p className="mt-2 text-5xl font-bold tabular-nums text-[#8EC5FF]">{money(mrr)}</p>
         <p className="text-sm text-slate-300">MRR, from {clients.length} {clients.length === 1 ? "client" : "clients"}</p>
+        <p className="mt-1 text-sm font-medium text-white">{monthlyNote(now, targets, today())}</p>
         <p className="mt-auto rounded-2xl bg-white/10 px-4 py-3 text-sm text-slate-300"><b className="block text-2xl text-white tabular-nums">{worth(open)}</b>still in play</p>
       </section>
     </div>

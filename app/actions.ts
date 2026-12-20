@@ -6,19 +6,26 @@ import { invite, saveCalKey, saveHours } from "@/lib/calendars";
 import { DAYS, type Range } from "@/lib/calcom";
 import { CHECKLIST } from "@/lib/client-journey";
 import * as chase from "@/lib/chase";
+import { LEVELS } from "@/lib/tasks";
 import { live, unbilled } from "@/lib/invoices";
 import { payingClients } from "@/lib/revenue";
 import { fileMail, isAddress } from "@/lib/mail";
 import { mailbox } from "@/lib/mailbox";
 import { serviceStore, session } from "@/lib/store";
 import { createClient } from "@/lib/supabase";
-import { DATA_STATUSES, KINDS, METRICS, NEW_COMPANY, PLANS, SEGMENTS, SOURCES, STAGES, WON, isOpen, label, type Deal } from "@/lib/types";
+import { AGREEMENT_STATUSES, CHANGE_STATUSES, DATA_STATUSES, KINDS, METRICS, NEW_COMPANY, PLANS, SEGMENTS, SOURCES, STAGES, WON, isOpen, label, type Deal } from "@/lib/types";
 import { day, today } from "@/lib/utils";
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 function choice<T extends string>(form: FormData, name: string, allowed: readonly T[]): T {
   const value = text(form, name) as T;
   if (!allowed.includes(value)) throw new Error(`Unknown ${name}`);
+  return value;
+}
+/** A web address or nothing, so a password never gets pasted into a link box. */
+function link(form: FormData, name: string, back: string) {
+  const value = text(form, name);
+  if (value && !/^https:\/\/\S+$/.test(value)) fail(back, "That needs to be a link starting with https://");
   return value;
 }
 function amount(form: FormData, name: string) {
@@ -150,7 +157,7 @@ export async function setNextDate(form: FormData) {
   if (next) await store.update("tasks", next.id, { due });
   else {
     const deal = (await store.list("deals")).find((d) => d.company_id === company_id);
-    await store.insert("tasks", { title: "Follow up", company_id, owner_id: deal?.owner_id ?? me.id, due, done: false });
+    await store.insert("tasks", { title: "Follow up", company_id, owner_id: deal?.owner_id ?? me.id, due, done: false, urgency: "normal" });
   }
   refresh();
 }
@@ -170,7 +177,12 @@ export async function logActivity(form: FormData) {
   const company_id = text(form, "company");
   const note = text(form, "note");
   if (!note) fail(`/companies/${company_id}`, "Write what happened");
-  await store.insert("activities", { company_id, user_id: me.id, kind: choice(form, "kind", KINDS), note });
+  const who = text(form, "who");
+  const decided = text(form, "decided");
+  const link = text(form, "link");
+  if (link && !/^https:\/\//.test(link)) fail(`/companies/${company_id}`, "The link has to start with https://");
+  const full = [note, who && `Who was there: ${who}`, decided && `Decided: ${decided}`].filter(Boolean).join("\n");
+  await store.insert("activities", { company_id, user_id: me.id, kind: choice(form, "kind", KINDS), note: full, link });
   done(`/companies/${company_id}`, "Logged");
 }
 
@@ -179,8 +191,14 @@ export async function addContact(form: FormData) {
   const company_id = text(form, "company");
   const name = text(form, "name");
   if (!name) fail(`/companies/${company_id}`, "Add the contact's name");
-  await store.insert("contacts", { company_id, name, role: text(form, "role"), email: text(form, "email"), phone: text(form, "phone"), cares: text(form, "cares") });
+  await store.insert("contacts", { company_id, name, role: text(form, "role"), email: text(form, "email"), phone: text(form, "phone"), cares: text(form, "cares"), decides: false, signs: false, also_called: "" });
   done(`/companies/${company_id}`, `${name} added`);
+}
+
+export async function saveRoles(form: FormData) {
+  const { store } = await session();
+  await store.update("contacts", text(form, "contact"), { decides: form.get("decides") === "on", signs: form.get("signs") === "on", also_called: text(form, "also_called") });
+  done(`/companies/${text(form, "company")}`, "Saved");
 }
 
 export async function saveCares(form: FormData) {
@@ -208,7 +226,7 @@ export async function addCallTasks(form: FormData) {
   const titles = picks.map((i) => text(form, `title-${i}`)).filter(Boolean);
   for (const [n, title] of titles.entries()) {
     const owner = text(form, `owner-${picks[n]}`);
-    await store.insert("tasks", { title, due, company_id, owner_id: team.some((m) => m.id === owner) ? owner : me.id, done: false });
+    await store.insert("tasks", { title, due, company_id, owner_id: team.some((m) => m.id === owner) ? owner : me.id, done: false, urgency: "normal" });
   }
   const said = `${titles.length} ${titles.length === 1 ? "task" : "tasks"} added from call notes`;
   await store.insert("activities", { company_id, user_id: me.id, kind: "note", note: `${said}: ${titles.join("; ")}` });
@@ -227,8 +245,14 @@ export async function addTask(form: FormData) {
   const due = text(form, "due");
   const company_id = text(form, "company") || null;
   if (!title || !due) fail(company_id ? `/companies/${company_id}` : "/", "A task needs a title and a date");
-  await store.insert("tasks", { title, due, company_id, owner_id: text(form, "owner") || me.id, done: false });
+  await store.insert("tasks", { title, due, company_id, owner_id: text(form, "owner") || me.id, done: false, urgency: choice(form, "urgency", LEVELS) });
   done(company_id ? `/companies/${company_id}` : "/", "Task added");
+}
+
+export async function setUrgency(form: FormData) {
+  const { store } = await session();
+  await store.update("tasks", text(form, "task"), { urgency: choice(form, "urgency", LEVELS) });
+  refresh();
 }
 
 export async function toggleTask(form: FormData) {
@@ -273,6 +297,7 @@ export async function saveClient(form: FormData) {
     data_status: choice(form, "data_status", DATA_STATUSES),
     scope: text(form, "scope"),
     blockers: text(form, "blockers"),
+    logins_link: link(form, "logins_link", `/companies/${id}`),
   });
   done(`/companies/${id}`, "Saved");
 }
@@ -286,7 +311,7 @@ export async function addChecklist(form: FormData) {
   const due = company.go_live ?? new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
   const have = new Set((await store.list("tasks")).filter((t) => t.company_id === company_id).map((t) => t.title));
   for (const title of CHECKLIST.filter((step) => !have.has(step))) {
-    await store.insert("tasks", { title, company_id, owner_id: me.id, due, done: false });
+    await store.insert("tasks", { title, company_id, owner_id: me.id, due, done: false, urgency: "normal" });
   }
   done(`/companies/${company_id}`, "Onboarding checklist added");
 }
@@ -301,7 +326,7 @@ export async function checkIn(form: FormData) {
   if (!company) throw new Error("That company no longer exists");
   await store.insert("activities", { company_id, user_id: me.id, kind: "check_in", note });
   const next = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-  await store.insert("tasks", { title: `Check in with ${company.name}`, company_id, owner_id: me.id, due: next, done: false });
+  await store.insert("tasks", { title: `Check in with ${company.name}`, company_id, owner_id: me.id, due: next, done: false, urgency: "normal" });
   done(`/companies/${company_id}`, "Check-in logged. Next one is in 30 days.");
 }
 
@@ -529,4 +554,132 @@ export async function chaseNow() {
   const { sent, problems } = await chase.run(store, today());
   if (problems.length) fail("/invoices", `${sent.length} sent. Not sent: ${problems.join("; ")}`);
   done("/invoices", `${sent.length} sent`);
+}
+
+// ---- What clients ask for, what they have agreed, what we are waiting on, support, decisions
+
+export async function addChange(form: FormData) {
+  const { store } = await session();
+  const company_id = text(form, "company");
+  const title = text(form, "title");
+  if (!title) fail(`/companies/${company_id}`, "Say what they asked for");
+  await store.insert("change_requests", {
+    company_id, title, raised_by: text(form, "raised_by"), from_meeting: text(form, "from_meeting"), status: "raised",
+    extra: text(form, "extra") === "extra", link: link(form, "link", `/companies/${company_id}`),
+  });
+  done(`/companies/${company_id}`, "Added");
+}
+
+export async function setChangeStatus(form: FormData) {
+  const { store } = await session();
+  await store.update("change_requests", text(form, "id"), { status: choice(form, "status", CHANGE_STATUSES) });
+  refresh();
+}
+
+export async function setChangeScope(form: FormData) {
+  const { store } = await session();
+  await store.update("change_requests", text(form, "id"), { extra: choice(form, "scope", ["agreement", "extra"] as const) === "extra" });
+  refresh();
+}
+
+export async function addAgreement(form: FormData) {
+  const { store } = await session();
+  const company_id = text(form, "company");
+  await store.insert("agreements", {
+    company_id, version: text(form, "version") || "1", status: choice(form, "status", AGREEMENT_STATUSES),
+    licence_fee: amount(form, "licence_fee"), covers: text(form, "covers"), extra_company_price: amount(form, "extra_company_price"),
+    build_fee: amount(form, "build_fee"), monthly_fee: amount(form, "monthly_fee"), signatory: text(form, "signatory"), renewal: text(form, "renewal") || null,
+  });
+  done(`/companies/${company_id}`, "Agreement saved");
+}
+
+export async function setAgreementStatus(form: FormData) {
+  const { store } = await session();
+  await store.update("agreements", text(form, "id"), { status: choice(form, "status", AGREEMENT_STATUSES) });
+  refresh();
+}
+
+export async function addWaiting(form: FormData) {
+  const { store, me } = await session();
+  const company_id = text(form, "company");
+  const what = text(form, "what");
+  const chase_on = text(form, "chase_on") || null;
+  if (!what) fail(`/companies/${company_id}`, "Say what we are waiting for");
+  const side = choice(form, "side", ["them", "us"] as const);
+  // A chase date puts a task in the diary, so it shows on Today when it is time.
+  const company = (await store.list("companies")).find((c) => c.id === company_id);
+  const task = side === "them" && chase_on
+    ? await store.insert("tasks", { title: `Chase ${company?.name ?? "them"}: ${what}`, company_id, owner_id: me.id, due: chase_on, done: false, urgency: "normal" })
+    : null;
+  await store.insert("waiting", { company_id, side, what, chase_on, task_id: task?.id ?? null, done: false });
+  done(`/companies/${company_id}`, "Added");
+}
+
+export async function resolveWaiting(form: FormData) {
+  const { store } = await session();
+  const item = (await store.list("waiting")).find((w) => w.id === text(form, "id"));
+  if (!item) fail("/", "That item no longer exists");
+  await store.update("waiting", item.id, { done: true });
+  if (item.task_id) await store.update("tasks", item.task_id, { done: true });
+  refresh();
+}
+
+export async function addSupport(form: FormData) {
+  const { store } = await session();
+  const company_id = text(form, "company");
+  const title = text(form, "title");
+  if (!title) fail(`/companies/${company_id}`, "Say what the problem is");
+  await store.insert("support_items", {
+    company_id, title, kind: choice(form, "kind", ["bug", "request"] as const), sentry_link: link(form, "sentry_link", `/companies/${company_id}`),
+    scope: choice(form, "scope", ["fix", "new_scope"] as const), done: false,
+  });
+  done(`/companies/${company_id}`, "Added");
+}
+
+export async function setSupportScope(form: FormData) {
+  const { store } = await session();
+  await store.update("support_items", text(form, "id"), { scope: choice(form, "scope", ["fix", "new_scope"] as const) });
+  refresh();
+}
+
+export async function finishSupport(form: FormData) {
+  const { store } = await session();
+  await store.update("support_items", text(form, "id"), { done: true });
+  refresh();
+}
+
+/** New scope is a change request, so it is not lost among the bugs. */
+export async function supportToChange(form: FormData) {
+  const { store } = await session();
+  const item = (await store.list("support_items")).find((i) => i.id === text(form, "id"));
+  if (!item) fail("/", "That item no longer exists");
+  await store.insert("change_requests", { company_id: item.company_id, title: item.title, raised_by: "Support", from_meeting: "", status: "raised", extra: true, link: item.sentry_link });
+  await store.update("support_items", item.id, { done: true });
+  done(`/companies/${item.company_id}`, "Moved to changes");
+}
+
+export async function addDecision(form: FormData) {
+  const { store, me } = await session();
+  const line = text(form, "text");
+  if (!line) fail("/clients", "Write the decision");
+  await store.insert("decisions", { text: line, decided_on: text(form, "decided_on") || today(), user_id: me.id });
+  done("/clients", "Decision recorded");
+}
+
+// ---- Costs: owner only
+
+export async function addCost(form: FormData) {
+  const { store } = await ownerOnly("/costs");
+  const what = text(form, "what");
+  const value = amount(form, "amount");
+  if (!what || !value) fail("/costs", "A cost needs a name and an amount above zero");
+  const company = text(form, "company") || null;
+  await store.insert("costs", { what, amount: value, spent_on: text(form, "spent_on") || today(), monthly: form.get("monthly") === "on", kind: choice(form, "kind", ["build", "running"] as const), company_id: company, removed: false });
+  done("/costs", "Cost added");
+}
+
+export async function removeCost(form: FormData) {
+  const { store } = await ownerOnly("/costs");
+  await store.update("costs", text(form, "id"), { removed: true });
+  done("/costs", "Removed");
 }

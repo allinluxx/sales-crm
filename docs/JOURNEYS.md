@@ -16,6 +16,9 @@ When adding something, decide its rank first and place it to match.
 | 9 | Review results, MRR, ARR and targets | Weekly | Performance, Revenue, Invoices, Clients |
 | 10 | Add a lead by hand | Now and then | "Add a lead" on Leads |
 | 11 | Connect Gmail | Once | Email |
+| 12 | Track what a client asked for, agreed and is waiting on | Weekly | Company page: scope and changes, agreement, waiting on, support |
+| 13 | Record a standing decision | Now and then | Decisions, on Clients |
+| 14 | See what it costs and what is left (owner only) | Weekly | Costs, under Money |
 
 Checked against the ten usability rules: say what is happening, use plain words, allow undo,
 stay consistent, stop mistakes early, show choices, offer shortcuts, show only what is needed,

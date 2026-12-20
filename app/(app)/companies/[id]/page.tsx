@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
-import { addContact, logActivity, saveCares, setDoNotContact } from "@/app/actions";
+import { addContact, logActivity, saveCares, saveRoles, setDoNotContact } from "@/app/actions";
+import { Agreements, Changes, SupportLog, WaitingOn } from "@/components/client-work";
+import { Badge } from "@/components/ui/badge";
 import { CallNotes } from "@/components/call-notes";
 import { DealTimeline, Onboarding } from "@/components/client-journey";
 import { ClientRecord } from "@/components/client-record";
@@ -25,8 +27,9 @@ const LOGGABLE = KINDS.filter((k) => k !== "reply" && k !== "decision");
 export default async function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { store, me } = await session();
-  const [companies, contacts, deals, activities, tasks, team, invoices] = await Promise.all([
+  const [companies, contacts, deals, activities, tasks, team, invoices, changes, agreements, waiting, support] = await Promise.all([
     store.list("companies"), store.list("contacts"), store.list("deals"), store.list("activities"), store.list("tasks"), store.list("team"), store.list("invoices"),
+    store.list("change_requests"), store.list("agreements"), store.list("waiting"), store.list("support_items"),
   ]);
   const company = companies.find((c) => c.id === id);
   if (!company) notFound();
@@ -55,7 +58,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
             <h2 className="text-sm font-semibold">Contacts</h2>
             {people.map((c) => (
               <div key={c.id} className="text-sm">
-                <p><b>{c.name}</b>{c.role && <span className="text-muted"> · {c.role}</span>}</p>
+                <p><b>{c.name}</b>{c.role && <span className="text-muted"> · {c.role}</span>} {c.decides && <Badge variant="blue">Decides</Badge>} {c.signs && <Badge variant="green">Signs</Badge>}</p>
+                {c.also_called && <p className="text-[13px] text-muted">Also called: {c.also_called}</p>}
                 {!company.do_not_contact && (
                   <p className="flex flex-wrap gap-x-4 font-medium text-brand-800">
                     {c.phone && <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="py-1">{c.phone}</a>}
@@ -70,6 +74,17 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
                     <input type="hidden" name="company" value={id} />
                     <input type="hidden" name="contact" value={c.id} />
                     <input name="cares" defaultValue={c.cares} placeholder="Compliance, price, ease of use" aria-label={`What ${c.name} cares about`} className="field min-w-0 flex-1" />
+                    <Button variant="secondary">Save</Button>
+                  </form>
+                </details>
+                <details>
+                  <summary className="cursor-pointer py-1 text-[13px] text-muted">Roles and other names</summary>
+                  <form key={`${c.decides}${c.signs}${c.also_called}`} action={saveRoles} className="space-y-2 py-1">
+                    <input type="hidden" name="company" value={id} />
+                    <input type="hidden" name="contact" value={c.id} />
+                    <label className="flex min-h-9 items-center gap-2"><input type="checkbox" name="decides" defaultChecked={c.decides} className="size-4" /> Makes the decision</label>
+                    <label className="flex min-h-9 items-center gap-2"><input type="checkbox" name="signs" defaultChecked={c.signs} className="size-4" /> Signs the agreement</label>
+                    <input name="also_called" defaultValue={c.also_called} placeholder="Other spellings, such as Alex, Alexa, Lex" aria-label={`Other names for ${c.name}`} className="field w-full" />
                     <Button variant="secondary">Save</Button>
                   </form>
                 </details>
@@ -126,6 +141,14 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
                 ))}
               </fieldset>
               <textarea name="note" required rows={2} placeholder="A line or two is enough" aria-label="Note" className="field w-full" />
+              <details>
+                <summary className="cursor-pointer text-sm font-medium text-brand-800">Meeting details: who was there, what was decided, recording</summary>
+                <div className="space-y-2 pt-2">
+                  <input name="who" placeholder="Who was there" aria-label="Who was there" className="field w-full" />
+                  <input name="decided" placeholder="What was decided" aria-label="What was decided" className="field w-full" />
+                  <input name="link" type="url" placeholder="Link to the recording" aria-label="Link to the recording" className="field w-full" />
+                </div>
+              </details>
               <Button>Log it</Button>
             </form>
           </section>
@@ -149,6 +172,10 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
           {emailable.length > 0 && <Fold title="Send an email"><EmailForm company={id} contacts={emailable} /></Fold>}
 
           {isClient && <Onboarding company={company} tasks={tasks} />}
+          {isClient && <Changes company={id} items={changes.filter((c) => c.company_id === id)} />}
+          {isClient && <Agreements company={id} items={agreements.filter((a) => a.company_id === id)} />}
+          <WaitingOn company={id} items={waiting.filter((w) => w.company_id === id)} />
+          {isClient && <SupportLog company={id} items={support.filter((s) => s.company_id === id)} />}
           {isClient && <ClientRecord company={company} />}
 
           <h2 className="heading">History</h2>
@@ -158,6 +185,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
                 <b>{label(a.kind)}</b> <span className="whitespace-pre-line break-words">
                   {a.note.split(/(https:\/\/meet\.google\.com\/[a-z-]+)/).map((part, i) => (i % 2 ? <a key={i} href={part} target="_blank" rel="noreferrer" className="font-medium text-brand-800">{part}</a> : part))}
                 </span>
+                {a.link && <p className="text-[13px]"><a href={a.link} target="_blank" rel="noreferrer" className="font-medium text-brand-800">Recording</a></p>}
                 <p className="text-[13px] text-faint">{person(a.user_id)} · {day(a.created_at)}</p>
               </li>
             ))}

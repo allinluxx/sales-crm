@@ -7,4 +7,3 @@ next-env.d.ts
 *.csv
 .DS_Store
 __pycache__/
-.vercel

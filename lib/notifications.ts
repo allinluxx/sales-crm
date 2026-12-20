@@ -1,3 +1,4 @@
+import { byUrgency, onToday } from "@/lib/tasks";
 // What the bell shows one person. Worked out from what is already in the CRM, so nothing extra is stored.
 import { live, stateOf } from "@/lib/invoices";
 import type { Meeting } from "@/lib/calendars";
@@ -24,9 +25,9 @@ export function notifications({ me, today, tomorrow, tasks, deals, companies, ac
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((a) => ({ id: `r:${a.id}`, title: `${name(a.company_id)} replied`, detail: day(a.created_at), href: page(a.company_id) }));
   const due = tasks
-    .filter((t) => !t.done && t.owner_id === me && t.due <= today)
-    .sort((a, b) => a.due.localeCompare(b.due))
-    .map((t) => ({ id: `t:${t.id}:${t.due}`, title: t.title, detail: [t.due < today ? `Overdue since ${day(t.due)}` : "Due today", name(t.company_id)].filter(Boolean).join(" · "), href: page(t.company_id) }));
+    .filter((t) => t.owner_id === me && onToday(t, today))
+    .sort(byUrgency)
+    .map((t) => ({ id: `t:${t.id}:${t.due}`, title: t.title, detail: [t.urgency === "urgent" ? "Urgent" : "", t.due < today ? `Overdue since ${day(t.due)}` : t.due === today ? "Due today" : `Due ${day(t.due)}`, name(t.company_id)].filter(Boolean).join(" · "), href: page(t.company_id) }));
   const leads = deals
     .filter((d) => !d.owner_id && d.stage !== "lost")
     .map((d) => ({ id: `l:${d.id}`, title: name(d.company_id), detail: "New lead with no owner", href: page(d.company_id) }));

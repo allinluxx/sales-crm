@@ -28,6 +28,8 @@ export function ClientRecord({ company }: { company: Company }) {
             {DATA_STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
           </select>
         </label>
+        <label className="space-y-1 sm:col-span-3">Where their logins are kept (a link, never a password)<input name="logins_link" type="url" defaultValue={company.logins_link} placeholder="https://" className="field w-full" /></label>
+        {company.logins_link && <p className="text-sm sm:col-span-3"><a href={company.logins_link} target="_blank" rel="noreferrer" className="font-medium text-brand-800">Open their logins</a></p>}
         <label className="space-y-1 sm:col-span-3">Scope<textarea name="scope" defaultValue={company.scope} rows={2} className="field w-full" /></label>
         <label className="space-y-1 sm:col-span-3">Blockers<textarea name="blockers" defaultValue={company.blockers} rows={2} className="field w-full" /></label>
         <div><Button size="sm">Save</Button></div>

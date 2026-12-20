@@ -2,7 +2,7 @@ import type { Activity, Stage, Task } from "@/lib/types";
 
 export const CHECKLIST = [
   "Agree the scope", "Set up demo logins", "Get their data export", "Import and check the data",
-  "Agree the vetting and registration forms", "Set up their logins", "Train their team", "Go live", "Check in two weeks after go live",
+  "Agree the vetting and registration forms", "Set up their mailbox and domain", "Set up their logins", "Train their team", "Go live", "Check in two weeks after go live",
 ];
 
 /** The onboarding tasks a company has, in checklist order. */
